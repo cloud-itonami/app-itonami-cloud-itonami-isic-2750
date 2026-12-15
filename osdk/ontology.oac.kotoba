@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-2750
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.domesticapplianceplantoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-2750")
+  (:iri-base "https://itonami.cloud/ns/domestic-appliance-plant-operations#")
+
+  (class :domestic-appliance-plant-operations/ProductionBatch
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/productType :domestic-appliance-plant-operations/quantity :domestic-appliance-plant-operations/defectRate :domestic-appliance-plant-operations/batchStartDate :domestic-appliance-plant-operations/batchEndDate])
+    (:invariant "Every production batch must have at least one associated safety test record before shipment dispatch.")
+    (:meaning "governor"))
+
+  (class :domestic-appliance-plant-operations/SafetyTestRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/testVoltage :domestic-appliance-plant-operations/testResult :domestic-appliance-plant-operations/testDate :domestic-appliance-plant-operations/testerId])
+    (:invariant "A safety concern with severity 'critical' must block shipment dispatch until resolved.")
+    (:meaning "policy"))
+
+  (class :domestic-appliance-plant-operations/EquipmentMaintenanceSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/equipmentName :domestic-appliance-plant-operations/scheduledDate :domestic-appliance-plant-operations/maintenanceType :domestic-appliance-plant-operations/isCompleted])
+    (:invariant "Production batches cannot be created if any required equipment has an incomplete maintenance schedule past its scheduled date.")
+    (:meaning "policy"))
+
+  (class :domestic-appliance-plant-operations/SafetyConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/concernDescription :domestic-appliance-plant-operations/severity :domestic-appliance-plant-operations/flaggedAt :domestic-appliance-plant-operations/isResolved])
+    (:invariant "Audit ledger entries are append-only; once written, they cannot be modified or deleted.")
+    (:meaning "invariant"))
+
+  (class :domestic-appliance-plant-operations/ShipmentOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/destination :domestic-appliance-plant-operations/shippedQuantity :domestic-appliance-plant-operations/shipDate :domestic-appliance-plant-operations/carrierName])
+    (:invariant "A shipment order must reference a production batch with a completed safety test and no unresolved critical safety concerns.")
+    (:meaning "workflow"))
+
+  (class :domestic-appliance-plant-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:domestic-appliance-plant-operations/DomainGovernedArtifact])
+    (:primary-key :domestic-appliance-plant-operations/entityId)
+    (:required [:domestic-appliance-plant-operations/entityId :domestic-appliance-plant-operations/actionDescription :domestic-appliance-plant-operations/actorId :domestic-appliance-plant-operations/occurredAt :domestic-appliance-plant-operations/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "Append-only audit record of plant operations actions and decisions."))
+
+  (relation :domestic-appliance-plant-operations/batchHasSafetyTest
+    (:from :domestic-appliance-plant-operations/ProductionBatch)
+    (:to :domestic-appliance-plant-operations/SafetyTestRecord)
+    (:foreign-key :domestic-appliance-plant-operations/entityId))
+
+  (relation :domestic-appliance-plant-operations/batchHasSafetyConcern
+    (:from :domestic-appliance-plant-operations/ProductionBatch)
+    (:to :domestic-appliance-plant-operations/SafetyConcernFlag)
+    (:foreign-key :domestic-appliance-plant-operations/entityId))
+
+  (relation :domestic-appliance-plant-operations/batchShippedViaOrder
+    (:from :domestic-appliance-plant-operations/ProductionBatch)
+    (:to :domestic-appliance-plant-operations/ShipmentOrder)
+    (:foreign-key :domestic-appliance-plant-operations/entityId))
+
+  (relation :domestic-appliance-plant-operations/equipmentMaintenanceTriggersConcern
+    (:from :domestic-appliance-plant-operations/EquipmentMaintenanceSchedule)
+    (:to :domestic-appliance-plant-operations/SafetyConcernFlag)
+    (:foreign-key :domestic-appliance-plant-operations/entityId))
+
+  (relation :domestic-appliance-plant-operations/auditEntryCoversBatch
+    (:from :domestic-appliance-plant-operations/AuditLedgerEntry)
+    (:to :domestic-appliance-plant-operations/ProductionBatch)
+    (:foreign-key :domestic-appliance-plant-operations/entityId))
+
+  (action :domestic-appliance-plant-operations/flag-safety-concern
+    (:target :domestic-appliance-plant-operations/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new safety concern flag against a production batch or equipment issue."))
+
+  (action :domestic-appliance-plant-operations/schedule-equipment-maintenance
+    (:target :domestic-appliance-plant-operations/EquipmentMaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create or update a maintenance schedule entry for assembly or test-bench equipment."))
+
+  (action :domestic-appliance-plant-operations/record-safety-test-result
+    (:target :domestic-appliance-plant-operations/SafetyTestRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Log the outcome of a dielectric-withstand or functional safety test for a batch."))
+
+  (action :domestic-appliance-plant-operations/dispatch-shipment-order
+    (:target :domestic-appliance-plant-operations/ShipmentOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiate or confirm the outbound shipment of finished appliances."))
+
+  (action :domestic-appliance-plant-operations/append-audit-entry
+    (:target :domestic-appliance-plant-operations/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record an immutable entry in the append-only audit ledger for plant operations actions."))
+
+)
